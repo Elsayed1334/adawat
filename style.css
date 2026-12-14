@@ -44,7 +44,7 @@ html, body {
   flex-wrap: wrap;
 }
 .brand { display: inline-flex; align-items: center; text-decoration: none; }
-.logo-img { height: 56px; width: auto; display: block; }
+.logo-img { height: 64px; width: auto; display: block; }
 .privacy {
   margin: 0;
   font-size: 13px;
@@ -348,7 +348,7 @@ input[type="color"] {
 @media (max-width: 760px) {
   .qr-layout { grid-template-columns: 1fr; }
   .qr-preview { position: static; }
-  .logo-img { height: 44px; }
+  .logo-img { height: 48px; }
   .privacy { font-size: 12px; padding: 5px 12px; }
   .options { grid-template-columns: 1fr 1fr; padding: 14px; }
   .drop { padding: 24px 14px; }
