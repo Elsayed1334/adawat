@@ -743,8 +743,8 @@
       w = Math.round(w * k);
       h = Math.round(h * k);
     }
-    let mime = opts.format;
-    if (mime === 'keep') {
+    let mime = opts.format && opts.format !== 'keep' ? MIME[opts.format] || 'image/jpeg' : '';
+    if (!mime) {
       const e = extOf(file.name);
       mime = e === 'png' ? 'image/png' : e === 'webp' ? 'image/webp' : 'image/jpeg';
     }
