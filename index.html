@@ -35,7 +35,7 @@
   <!-- ============ محوّل الملفات ============ -->
   <section id="panel-convert" class="panel active">
     <div class="drop" id="cvDrop" tabindex="0" role="button" aria-label="اختيار ملفات للتحويل">
-      <input type="file" id="cvInput" multiple hidden>
+      <input type="file" id="cvInput" multiple class="sr-only" tabindex="-1">
       <div class="drop-icon">📄</div>
       <p class="drop-title">اسحب الملفات هنا أو اضغط للاختيار</p>
       <p class="drop-sub">صور (JPG / PNG / WEBP / GIF / BMP) · PDF · Word (docx) · Excel (xlsx) · CSV · JSON</p>
@@ -80,7 +80,7 @@
   <!-- ============ ضاغط الصور ============ -->
   <section id="panel-compress" class="panel">
     <div class="drop" id="cpDrop" tabindex="0" role="button" aria-label="اختيار صور للضغط">
-      <input type="file" id="cpInput" multiple accept="image/*" hidden>
+      <input type="file" id="cpInput" multiple accept="image/*" class="sr-only" tabindex="-1">
       <div class="drop-icon">🗜️</div>
       <p class="drop-title">اسحب الصور هنا أو اضغط للاختيار</p>
       <p class="drop-sub">JPG · PNG · WEBP — تقدر تختار أكتر من صورة مرة واحدة</p>
