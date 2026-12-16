@@ -145,7 +145,7 @@
     if (f.type === "files") {
       var drop = el("div", "file-drop");
       drop.innerHTML = '<strong>' + esc(L(f.label) || t("drop")) + '</strong><small>' + esc(L(f.hint) || "") + "</small>";
-      input = el("input"); input.type = "file"; input.multiple = !!f.multiple; input.accept = f.accept || ""; input.className = "hidden";
+      input = el("input"); input.type = "file"; input.multiple = !!f.multiple; input.accept = f.accept || ""; input.className = "hidden"; input.id = "f_" + f.id;
       var list = el("div", "file-list");
       drop.appendChild(input);
       drop.addEventListener("click", function () { input.click(); });
