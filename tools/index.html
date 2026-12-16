@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>أدوات الملفات — أدواتي</title>
+<meta name="description" content="أدوات PDF وإكسل والصور: دمج، تقسيم، ضغط، توقيع، حماية، ترقيم، صور إلى PDF، استخراج جداول — كلها جوه المتصفح من غير رفع أي ملف.">
+<meta name="theme-color" content="#0B1F1D">
+<link rel="canonical" href="https://adawat.itqan-ifrs.com/tools/">
+<link rel="icon" href="../icon-192.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="manifest" href="../manifest.json">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="tools.css">
+</head>
+<body>
+
+<header class="site-head">
+  <div class="wrap head-inner">
+    <a class="brand" href="../"><img class="logo-img" src="../logo.png" alt="أدواتي" width="160" height="64"></a>
+    <p class="privacy" id="privacy">🔒 كل العمليات بتتم على جهازك — مفيش ملف بيترفع لأي سيرفر.</p>
+  </div>
+</header>
+
+<div class="wrap toolbar">
+  <a class="back" href="../">← الرئيسية</a>
+  <button class="lang-btn" id="langBtn" type="button" aria-label="English">English</button>
+</div>
+
+<main class="wrap" id="main">
+  <section id="grid" class="grid-wrap" aria-label="الأدوات"></section>
+  <section id="panel" class="panel hidden" aria-live="polite">
+    <div class="panel-head">
+      <button class="back" id="panelBack" type="button">← كل الأدوات</button>
+      <h2 id="panelTitle"></h2>
+      <p class="panel-desc" id="panelDesc"></p>
+    </div>
+    <form class="panel-form" id="panelForm" onsubmit="return false">
+      <div id="fields" class="fields"></div>
+      <div class="actions">
+        <button class="btn primary" id="runBtn" type="button"></button>
+        <button class="btn" id="resetBtn" type="button"></button>
+      </div>
+    </form>
+    <div id="status" class="status hidden" role="status"></div>
+    <div id="outputs" class="outputs"></div>
+  </section>
+</main>
+
+<footer class="wrap foot">
+  <p id="footNote">أدواتي — كل أداة بتشتغل جوه المتصفح. مكتبات مفتوحة المصدر بس.</p>
+</footer>
+
+<script src="tools.js?v=1"></script>
+</body>
+</html>
