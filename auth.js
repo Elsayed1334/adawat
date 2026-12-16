@@ -15,9 +15,9 @@
   }
   function initFb() {
     if (S.loading) return S.loading;
-    S.loading = load("vendor/firebase-app-compat.js")
-      .then(function () { return load("vendor/firebase-auth-compat.js"); })
-      .then(function () { return load("vendor/firebase-firestore-compat.js"); })
+    S.loading = load("/vendor/firebase-app-compat.js")
+      .then(function () { return load("/vendor/firebase-auth-compat.js"); })
+      .then(function () { return load("/vendor/firebase-firestore-compat.js"); })
       .then(function () {
         if (!window.firebase.apps.length) window.firebase.initializeApp(CFG);
         S.fb = window.firebase;
