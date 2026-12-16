@@ -822,14 +822,28 @@
         var page = await doc.getPage(idx[k] + 1);
         var tc = await page.getTextContent();
         var items = tc.items.filter(function (it) { return it.str && it.str.trim(); });
+        /* cluster x positions into columns so empty cells keep their place */
+        var xsAll = items.map(function (it) { return Math.round(it.transform[4]); }).sort(function (a, b) { return a - b; });
+        var cols = [];
+        xsAll.forEach(function (x) {
+          if (!cols.length || x - cols[cols.length - 1] > 14) cols.push(x);
+        });
+        function colOf(x) {
+          var best = 0, bd = 1e9;
+          cols.forEach(function (c, i) { var d = Math.abs(c - x); if (d < bd) { bd = d; best = i; } });
+          return best;
+        }
         var lines = {};
         items.forEach(function (it) {
           var y = Math.round(it.transform[5] / 3) * 3;
-          (lines[y] = lines[y] || []).push({ x: it.transform[4], s: it.str });
+          (lines[y] = lines[y] || []).push({ x: it.transform[4], s: it.str, c: colOf(it.transform[4]) });
         });
         Object.keys(lines).sort(function (a, b) { return b - a; }).forEach(function (y) {
-          var cells = lines[y].sort(function (a, b) { return a.x - b.x; }).map(function (o) { return o.s.trim(); });
-          rows.push(cells);
+          var arr = new Array(cols.length).fill("");
+          lines[y].sort(function (a, b) { return a.x - b.x; }).forEach(function (o) {
+            arr[o.c] = (arr[o.c] ? arr[o.c] + " " : "") + o.s.trim();
+          });
+          rows.push(arr);
         });
         rows.push([]);
       }
