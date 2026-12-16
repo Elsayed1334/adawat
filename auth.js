@@ -44,7 +44,9 @@
       "auth/popup-blocked": ["المتصفح منع النافذة — اسمح بها وجرّب تاني.", "The browser blocked the popup — allow it and retry."],
       "auth/unauthorized-domain": ["الدومين ده مش مسموح في إعدادات Firebase.", "This domain is not authorised in the Firebase project."],
       "auth/operation-not-allowed": ["الدخول بالإيميل مش مفعّل في Firebase.", "Email sign-in is not enabled in the Firebase project."],
-      "auth/network-request-failed": ["مشكلة في الشبكة.", "Network problem."]
+      "auth/network-request-failed": ["مشكلة في الشبكة.", "Network problem."],
+      "auth/permission-denied-on-the-service": ["الدخول مش متاح من الدومين ده دلوقتي. كل الأدوات شغالة كضيف عادي — وجرّب تاني بعد شوية.", "Sign-in is not available from this domain yet. Every tool still works as a guest — try again later."],
+      "auth/internal-error": ["مشكلة مؤقتة في خدمة الدخول. جرّب تاني.", "Temporary sign-in problem. Try again."]
     };
     var v = M[c];
     return v ? v[document.documentElement.lang === "en" ? 1 : 0] : ((e && e.message) || "خطأ");
