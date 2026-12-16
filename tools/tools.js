@@ -861,8 +861,9 @@
         var m = wd.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
         if (m) {
           var dt = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
-          var g = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura-nu-latn", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" }).format(dt);
-          out.push((LANG === "en" ? "Hijri (Umm al-Qura): " : "هجري (أم القرى): ") + g.replace(/\//g, "-"));
+          var fp = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura-nu-latn", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" }).formatToParts(dt);
+          var mp = {}; fp.forEach(function (x) { mp[x.type] = x.value; });
+          out.push((LANG === "en" ? "Hijri (Umm al-Qura): " : "هجري (أم القرى): ") + mp.year + "-" + mp.month + "-" + mp.day);
           var back = new Intl.DateTimeFormat("ar-u-ca-gregory", { dateStyle: "full", timeZone: "UTC" }).format(dt);
           out.push((LANG === "en" ? "Gregorian: " : "ميلادي: ") + back);
         } else out.push(LANG === "en" ? "Date format: use YYYY-MM-DD." : "صيغة التاريخ: استخدم YYYY-MM-DD.");
