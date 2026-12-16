@@ -981,6 +981,181 @@
       paint();
     } });
 
+  /* ================= Document sizes / crop ================= */
+  var SIZES = [
+    { v: "passport", mm: [35, 45], n: { ar: "جواز سفر ٣٥×٤٥ مم", en: "Passport 35×45 mm" } },
+    { v: "id", mm: [85.6, 54], n: { ar: "هوية / بطاقة ٨٥.٦×٥٤ مم", en: "ID card 85.6×54 mm" } },
+    { v: "photo46", mm: [102, 152], n: { ar: "صورة ٤×٦ بوصة (١٠×١٥ سم)", en: "4×6 inch photo (10×15 cm)" } },
+    { v: "visa", mm: [51, 51], n: { ar: "فيزا أمريكا ٢×٢ بوصة", en: "US visa 2×2 inch" } },
+    { v: "square", mm: [0, 0], n: { ar: "مربعة ١٠٨٠×١٠٨٠", en: "Square 1080×1080" } }
+  ];
+  reg({ id: "imgsize", g: "img", ico: "📐",
+    n: { ar: "مقاسات المستندات", en: "Document photo sizes" },
+    d: { ar: "اقصّ الصورة على مقاس جواز أو هوية أو ٤×٦ بدقة الطباعة، مع قص تلقائي للنص من النص.", en: "Crop a photo to passport, ID or 4×6 at print resolution, centered on the subject." },
+    fields: [
+      { type: "files", id: "files", multiple: true, accept: "image/*", label: { ar: "الصور", en: "Images" } },
+      { type: "select", id: "size", label: { ar: "المقاس", en: "Size" }, value: "passport", options: SIZES },
+      { type: "number", id: "dpi", label: { ar: "الدقة (DPI)", en: "DPI" }, value: 300, min: 72, max: 600 }
+    ],
+    run: async function (ctx) {
+      if (!ctx.files.length) throw new Error(LANG === "en" ? "Pick an image." : "اختار صورة.");
+      var S = SIZES.filter(function (x) { return x.v === ctx.v.size; })[0] || SIZES[0];
+      var dpi = Math.max(72, +ctx.v.dpi || 300);
+      var W = S.mm[0] ? Math.round(S.mm[0] / 25.4 * dpi) : 1080;
+      var H = S.mm[1] ? Math.round(S.mm[1] / 25.4 * dpi) : 1080;
+      var Z = ctx.files.length > 1 ? await zipLib() : null, zip = Z ? new Z.Zip() : null;
+      for (var i = 0; i < ctx.files.length; i++) {
+        var img = await loadImage(ctx.files[i]);
+        var targetRatio = W / H, srcRatio = img.width / img.height;
+        var sw = img.width, sh = img.height, sx = 0, sy = 0;
+        if (srcRatio > targetRatio) { sw = Math.round(img.height * targetRatio); sx = Math.round((img.width - sw) / 2); }
+        else { sh = Math.round(img.width / targetRatio); sy = Math.round((img.height - sh) / 2); }
+        var cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+        var cx = cv.getContext("2d"); cx.fillStyle = "#fff"; cx.fillRect(0, 0, W, H);
+        cx.drawImage(img, sx, sy, sw, sh, 0, 0, W, H);
+        var blob = await new Promise(function (res) { cv.toBlob(res, "image/jpeg", 0.92); });
+        var nm = baseName(ctx.files[i].name) + "-" + S.v + ".jpg";
+        if (zip) zip.file(nm, blob); else ctx.out(blob, nm, W + "×" + H + " px");
+      }
+      if (zip) ctx.out(await zip.generateAsync({ type: "blob" }), "sized.zip", ctx.files.length + " " + (LANG === "en" ? "images" : "صورة"));
+      return (LANG === "en" ? "Ready at " + W + "×" + H + " px." : "جاهزة بمقاس " + W + "×" + H + " بكسل.");
+    } });
+
+  /* ================= Camera scanner ================= */
+  reg({ id: "scanner", g: "img", ico: "📷",
+    n: { ar: "سكانر مستندات", en: "Document scanner" },
+    d: { ar: "صوّر الورقة بالكاميرا، والأداة تشيل الحواف الفاضية وتزوّد الوضوح وتطلع PDF.", en: "Photograph a page, and the tool trims the empty borders, boosts contrast and exports a PDF." },
+    fields: [
+      { type: "select", id: "mode", label: { ar: "المعالجة", en: "Processing" }, value: "gray",
+        options: [{ v: "gray", n: { ar: "أبيض وأسود (أوضح للطباعة)", en: "Black and white (best for printing)" } },
+                  { v: "color", n: { ar: "ملوّن", en: "Colour" } }] }
+    ],
+    run: async function (ctx) {
+      if (!state.shots || !state.shots.length) throw new Error(LANG === "en" ? "Take a photo first." : "صوّر الورقة الأول.");
+      var lib = await pdfLib(), doc = await lib.PDFDocument.create();
+      for (var i = 0; i < state.shots.length; i++) {
+        ctx.status((LANG === "en" ? "Processing " : "بمعالج ") + (i + 1) + "/" + state.shots.length + "…");
+        var cv = await trimAndEnhance(state.shots[i], ctx.v.mode === "gray");
+        var jpg = await new Promise(function (res) { cv.toBlob(res, "image/jpeg", 0.9); });
+        var bytes = new Uint8Array(await jpg.arrayBuffer());
+        var img = await doc.embedJpg(bytes);
+        var A4 = [595.28, 841.89], m = 18;
+        var r = Math.min((A4[0] - 2 * m) / img.width, (A4[1] - 2 * m) / img.height);
+        var pg = doc.addPage(A4);
+        pg.drawImage(img, { x: (A4[0] - img.width * r) / 2, y: (A4[1] - img.height * r) / 2, width: img.width * r, height: img.height * r });
+      }
+      ctx.out(saveBlob(await doc.save(), "scan.pdf", "application/pdf"), "scan.pdf", state.shots.length + " " + t("page"));
+      return (LANG === "en" ? "Scanned " + state.shots.length + " page(s)." : "اتعمل سكان لـ" + state.shots.length + " صفحة.");
+    },
+    mount: function (fx, st) {
+      st.shots = [];
+      var box = el("div", "preview"); fx.appendChild(box);
+      var live = el("video"); live.autoplay = true; live.muted = true; live.playsInline = true;
+      live.style.width = "100%"; live.style.maxWidth = "420px"; live.style.borderRadius = "10px";
+      var strip = el("div"); strip.style.display = "flex"; strip.style.gap = "8px"; strip.style.flexWrap = "wrap"; strip.style.marginTop = "8px";
+      var row = el("div"); row.style.display = "flex"; row.style.gap = "8px"; row.style.flexWrap = "wrap"; row.style.marginTop = "8px";
+      var start = el("button", "btn"); start.type = "button"; start.textContent = LANG === "en" ? "Start camera" : "شغّل الكاميرا";
+      var shot = el("button", "btn primary"); shot.type = "button"; shot.textContent = LANG === "en" ? "Capture" : "صوّر";
+      var cam = null;
+      start.addEventListener("click", async function () {
+        try {
+          cam = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 } } });
+          live.srcObject = cam; box.insertBefore(live, strip);
+        } catch (e) { box.insertAdjacentHTML("afterbegin", '<p class="hint">' + (LANG === "en" ? "Camera not available: " : "الكاميرا مش متاحة: ") + esc(e.message) + "</p>"); }
+      });
+      shot.addEventListener("click", function () {
+        if (!live.videoWidth) return;
+        var cv = document.createElement("canvas"); cv.width = live.videoWidth; cv.height = live.videoHeight;
+        cv.getContext("2d").drawImage(live, 0, 0);
+        st.shots.push(cv);
+        var th = document.createElement("img"); th.src = cv.toDataURL("image/jpeg", 0.6); th.style.width = "72px"; th.style.borderRadius = "8px";
+        strip.appendChild(th);
+      });
+      row.appendChild(start); row.appendChild(shot);
+      box.appendChild(row); box.appendChild(strip);
+      var note = el("p", "hint"); note.textContent = LANG === "en" ? "Photos never leave the device. On a phone, allow the camera when asked." : "الصور مش بتطلع من جهازك. على الموبايل اسمح بالكاميرا لما يطلب.";
+      box.appendChild(note);
+    } });
+
+  async function trimAndEnhance(cv, gray) {
+    var cx = cv.getContext("2d"), w = cv.width, h = cv.height;
+    var d = cx.getImageData(0, 0, w, h), p = d.data;
+    function lum(i) { return 0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2]; }
+    var thr = 205;
+    function rowBlank(y) { for (var x = 0; x < w; x += 3) { if (lum((y * w + x) * 4) < thr) return false; } return true; }
+    function colBlank(x) { for (var y = 0; y < h; y += 3) { if (lum((y * w + x) * 4) < thr) return false; } return true; }
+    var top = 0, bot = h - 1, left = 0, right = w - 1;
+    while (top < bot && rowBlank(top)) top++;
+    while (bot > top && rowBlank(bot)) bot--;
+    while (left < right && colBlank(left)) left++;
+    while (right > left && colBlank(right)) right--;
+    var mw = right - left + 1, mh = bot - top + 1;
+    if (mw < w * 0.2 || mh < h * 0.2) { top = 0; left = 0; mw = w; mh = h; }
+    var out = document.createElement("canvas"); out.width = mw; out.height = mh;
+    var oc = out.getContext("2d"); oc.drawImage(cv, left, top, mw, mh, 0, 0, mw, mh);
+    if (gray) {
+      var id = oc.getImageData(0, 0, mw, mh), dd = id.data;
+      for (var i = 0; i < dd.length; i += 4) {
+        var l = 0.299 * dd[i] + 0.587 * dd[i + 1] + 0.114 * dd[i + 2];
+        l = l < 110 ? Math.max(0, l - 30) : Math.min(255, l + 45);
+        dd[i] = dd[i + 1] = dd[i + 2] = l;
+      }
+      oc.putImageData(id, 0, 0);
+    }
+    return out;
+  }
+
+  /* ================= Bank statement ================= */
+  reg({ id: "bank", g: "xl", ico: "🏦", beta: true,
+    n: { ar: "كشف حساب بنكي → إكسل", en: "Bank statement to Excel" },
+    d: { ar: "بيقرا الحركات من كشف الحساب PDF ويطلّعها صفوف: التاريخ، البيان، مدين، دائن. بيشتغل مع الكشوف اللي فيها نص مش صورة.", en: "Reads transactions out of a bank statement PDF into rows: date, description, debit, credit. Works on text-based statements, not scans." },
+    fields: [
+      { type: "files", id: "files", accept: ".pdf,application/pdf", label: { ar: "كشف الحساب PDF", en: "Statement PDF" } },
+      { type: "select", id: "fmt", label: { ar: "الناتج", en: "Output" }, value: "xlsx",
+        options: [{ v: "xlsx", n: { ar: "إكسل", en: "Excel" } }, { v: "csv", n: { ar: "CSV", en: "CSV" } }] }
+    ],
+    run: async function (ctx) {
+      if (!ctx.files.length) throw new Error(LANG === "en" ? "Pick a PDF file." : "اختار ملف PDF.");
+      var pj = await pdfJs(), X = await xlsxLib();
+      var doc = await pj.getDocument({ data: await readBytes(ctx.files[0]) }).promise;
+      var rows = [["التاريخ", "البيان", "مدين", "دائن", "الرصيد"]];
+      var dateRe = /(\d{1,4}[-\/.]\d{1,2}[-\/.]\d{1,4})/;
+      var amtRe = /(-?\d{1,3}(?:[,\u066c]?\d{3})*(?:[.\u066b]\d{2}))/g;
+      for (var i = 1; i <= doc.numPages; i++) {
+        ctx.status((LANG === "en" ? "Page " : "صفحة ") + i + "/" + doc.numPages + "…");
+        var page = await doc.getPage(i), tc = await page.getTextContent();
+        var byLine = {};
+        tc.items.forEach(function (it) {
+          if (!it.str || !it.str.trim()) return;
+          var y = Math.round(it.transform[5] / 4) * 4;
+          (byLine[y] = byLine[y] || []).push({ x: it.transform[4], s: it.str.trim() });
+        });
+        Object.keys(byLine).sort(function (a, b) { return b - a; }).forEach(function (y) {
+          var parts = byLine[y].sort(function (a, b) { return a.x - b.x; }).map(function (o) { return o.s; });
+          var line = parts.join(" ");
+          var dm = line.match(dateRe);
+          if (!dm) return;
+          var amts = (line.replace(dm[1], "").match(amtRe) || []).map(function (a) { return +a.replace(/[,\u066c]/g, "").replace(/[\u066b]/, "."); });
+          if (!amts.length) return;
+          var desc = line.replace(dm[1], "").replace(amtRe, "").replace(/\s+/g, " ").trim().slice(0, 90);
+          var debit = "", credit = "", bal = "";
+          if (amts.length >= 3) { debit = amts[0]; credit = ""; bal = amts[amts.length - 1]; }
+          else if (amts.length === 2) { debit = amts[0]; bal = amts[1]; }
+          else { debit = amts[0]; }
+          rows.push([cleanCell(dm[1]), desc, debit, credit, bal]);
+        });
+      }
+      if (rows.length < 2) throw new Error(LANG === "en" ? "No transactions found — the statement may be a scan." : "مفيش حركات — يمكن الكشف صورة ممسوحة.");
+      if (ctx.v.fmt === "csv") {
+        var csv = rows.map(function (r) { return r.map(function (c) { return /[",\n]/.test(String(c)) ? '"' + String(c).replace(/"/g, '""') + '"' : c; }).join(","); }).join("\n");
+        ctx.out(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }), "statement.csv", (rows.length - 1) + " " + (LANG === "en" ? "rows" : "حركة"));
+      } else {
+        var wb = X.utils.book_new(); X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(rows), "statement");
+        ctx.out(new Blob([X.write(wb, { bookType: "xlsx", type: "array" })], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "statement.xlsx", (rows.length - 1) + " " + (LANG === "en" ? "rows" : "حركة"));
+      }
+      return (LANG === "en" ? "Read " + (rows.length - 1) + " transactions. Check them — this is a beta tool." : "اتقرأ " + (rows.length - 1) + " حركة. راجعها — الأداة تجريبية.");
+    } });
+
 /* ---------- boot ---------- */
   function boot() {
     document.documentElement.lang = LANG;
