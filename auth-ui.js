@@ -14,7 +14,7 @@
     ".au-pill:hover{border-color:var(--brand)}",
     ".au-pill b{color:var(--brand);font-weight:700}",
     ".au-modal{position:fixed;inset:0;background:rgba(0,0,0,.62);display:flex;align-items:center;justify-content:center;padding:16px;z-index:99}",
-    ".au-card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;width:min(420px,100%);display:grid;gap:12px}",
+    ".au-card{position:relative;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;width:min(420px,100%);display:grid;gap:12px}",
     ".au-card h3{margin:0;font-size:18px}",
     ".au-card p.h{margin:0;color:var(--muted);font-size:13px}",
     ".au-card input{background:var(--bg-2);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font:inherit;font-size:15px;min-height:46px;width:100%}",
@@ -47,7 +47,7 @@
   }
 
   function openModal() {
-    var wrap = el("div", "au-modal au-wrap");
+    var wrap = el("div", "au-modal");
     var card = el("div", "au-card");
     wrap.appendChild(card);
     document.body.appendChild(wrap);
