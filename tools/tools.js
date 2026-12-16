@@ -624,7 +624,363 @@
       return (LANG === "en" ? "Added to " + idx.length + " pages." : "اتضاف على " + idx.length + " صفحة.");
     } });
 
-  /* ---------- boot ---------- */
+/* ================= Images ================= */
+  async function loadImage(file) {
+    var url = await readDataURL(file);
+    return await new Promise(function (res, rej) { var i = new Image(); i.onload = function () { res(i); }; i.onerror = function () { rej(new Error("مش قادر أقرا الصورة")); }; i.src = url; });
+  }
+  async function compressToTarget(file, targetBytes, maxDim) {
+    var img = await loadImage(file);
+    var w = img.width, h = img.height;
+    if (maxDim && Math.max(w, h) > maxDim) { var r = maxDim / Math.max(w, h); w = Math.round(w * r); h = Math.round(h * r); }
+    var cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+    var cx = cv.getContext("2d"); cx.fillStyle = "#fff"; cx.fillRect(0, 0, w, h); cx.drawImage(img, 0, 0, w, h);
+    var lo = 0.25, hi = 0.95, best = null;
+    for (var i = 0; i < 7; i++) {
+      var q = (lo + hi) / 2;
+      var blob = await new Promise(function (res) { cv.toBlob(res, "image/jpeg", q); });
+      if (blob.size <= targetBytes) { best = blob; lo = q; } else { hi = q; }
+      if (blob.size <= targetBytes && blob.size > targetBytes * 0.85) { best = blob; break; }
+    }
+    if (!best) {
+      var scale = 0.85;
+      for (var k = 0; k < 6 && !best; k++) {
+        var w2 = Math.max(80, Math.round(w * scale)), h2 = Math.max(80, Math.round(h * scale));
+        var cv2 = document.createElement("canvas"); cv2.width = w2; cv2.height = h2;
+        var cx2 = cv2.getContext("2d"); cx2.fillStyle = "#fff"; cx2.fillRect(0, 0, w2, h2); cx2.drawImage(img, 0, 0, w2, h2);
+        var b2 = await new Promise(function (res) { cv2.toBlob(res, "image/jpeg", 0.7); });
+        if (b2.size <= targetBytes) best = b2;
+        scale -= 0.13;
+      }
+    }
+    if (!best) { var c3 = document.createElement("canvas"); c3.width = 200; c3.height = 200; best = await new Promise(function (res) { c3.toBlob(res, "image/jpeg", 0.4); }); }
+    return best;
+  }
+
+  reg({ id: "imgkb", g: "img", ico: "📉",
+    n: { ar: "ضغط صورة لمقاس معيّن", en: "Compress image to a size" },
+    d: { ar: "خلّي الصورة تحت الحجم اللي تحدده بالكيلوبايت — مثلاً ٢٠٠KB لبوابات التقديم.", en: "Get the image under a size in KB — e.g. 200KB for application portals." },
+    fields: [
+      { type: "files", id: "files", multiple: true, accept: "image/*", label: { ar: "الصور", en: "Images" } },
+      { type: "number", id: "kb", label: { ar: "الحجم المطلوب (KB)", en: "Target size (KB)" }, value: 200, min: 10 },
+      { type: "number", id: "dim", label: { ar: "أقصى عرض/طول بالبكسل (اختياري)", en: "Max width/height in px (optional)" }, value: 0 }
+    ],
+    run: async function (ctx) {
+      if (!ctx.files.length) throw new Error(LANG === "en" ? "Pick an image." : "اختار صورة.");
+      var target = Math.max(10, +ctx.v.kb || 200) * 1024, dim = +ctx.v.dim || 0;
+      var Z = ctx.files.length > 1 ? await zipLib() : null, zip = Z ? new Z.Zip() : null;
+      for (var i = 0; i < ctx.files.length; i++) {
+        ctx.status((LANG === "en" ? "Compressing " : "بضغط ") + (i + 1) + "/" + ctx.files.length + "…");
+        var blob = await compressToTarget(ctx.files[i], target, dim);
+        var nm = baseName(ctx.files[i].name) + "-" + Math.round(blob.size / 1024) + "kb.jpg";
+        if (zip) zip.file(nm, blob); else ctx.out(blob, nm, fmtSize(ctx.files[i].size) + " → " + fmtSize(blob.size));
+      }
+      if (zip) ctx.out(await zip.generateAsync({ type: "blob" }), "compressed-images.zip", ctx.files.length + " " + (LANG === "en" ? "images" : "صورة"));
+      return (LANG === "en" ? "Compressed " + ctx.files.length + " image(s)." : "اتضغطت " + ctx.files.length + " صورة.");
+    } });
+
+  reg({ id: "heic", g: "img", ico: "🍎",
+    n: { ar: "HEIC → JPG", en: "HEIC → JPG" },
+    d: { ar: "صور الآيفون HEIC تتحوّل JPG أو PNG تشتغل على أي جهاز.", en: "Turn iPhone HEIC photos into JPG or PNG that open anywhere." },
+    fields: [
+      { type: "files", id: "files", multiple: true, accept: ".heic,.heif,image/heic", label: { ar: "صور HEIC", en: "HEIC images" } },
+      { type: "select", id: "fmt", label: { ar: "الصيغة", en: "Format" }, value: "jpeg",
+        options: [{ v: "jpeg", n: { ar: "JPG", en: "JPG" } }, { v: "png", n: { ar: "PNG", en: "PNG" } }] },
+      { type: "range", id: "q", label: { ar: "الجودة", en: "Quality" }, min: 60, max: 100, value: 90, unit: "%" }
+    ],
+    run: async function (ctx) {
+      if (!ctx.files.length) throw new Error(LANG === "en" ? "Pick a HEIC image." : "اختار صورة HEIC.");
+      var conv = await heicLib();
+      var Z = await zipLib(), zip = new Z.Zip();
+      for (var i = 0; i < ctx.files.length; i++) {
+        ctx.status((LANG === "en" ? "Converting " : "بحوّل ") + (i + 1) + "/" + ctx.files.length + "…");
+        var res = await conv({ blob: ctx.files[i], toType: ctx.v.fmt === "png" ? "image/png" : "image/jpeg", quality: (+ctx.v.q || 90) / 100 });
+        var blob = Array.isArray(res) ? res[0] : res;
+        zip.file(baseName(ctx.files[i].name) + "." + (ctx.v.fmt === "png" ? "png" : "jpg"), blob);
+      }
+      ctx.out(await zip.generateAsync({ type: "blob" }), "heic-converted.zip", ctx.files.length + " " + (LANG === "en" ? "images" : "صورة"));
+      return (LANG === "en" ? "Converted " + ctx.files.length + " image(s)." : "اتحوّلت " + ctx.files.length + " صورة.");
+    } });
+
+  /* ================= Excel ================= */
+  function sheetToRows(wb, name) { return window.XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: "" }); }
+
+  reg({ id: "xlmerge", g: "xl", ico: "📑",
+    n: { ar: "دمج ملفات إكسل", en: "Merge Excel files" },
+    d: { ar: "اجمع شيتات من أكتر من ملف إكسل في شيت واحد — العناوين مرة واحدة بس.", en: "Combine sheets from several workbooks into one — headers kept once." },
+    fields: [
+      { type: "files", id: "files", multiple: true, accept: ".xlsx,.xls,.csv", label: { ar: "ملفات إكسل أو CSV", en: "Excel or CSV files" } },
+      { type: "select", id: "hdr", label: { ar: "الصف الأول", en: "First row" }, value: "one",
+        options: [{ v: "one", n: { ar: "عنوان مرة واحدة (احذفه من الباقي)", en: "Header once (skip it in the rest)" } },
+                  { v: "all", n: { ar: "كل الصفوف زي ما هي", en: "Keep every row as is" } }] }
+    ],
+    run: async function (ctx) {
+      if (ctx.files.length < 1) throw new Error(LANG === "en" ? "Pick the files." : "اختار الملفات.");
+      var X = await xlsxLib(), rows = [], hdrCount = 0;
+      for (var i = 0; i < ctx.files.length; i++) {
+        var wb = X.read(await readBytes(ctx.files[i]), { type: "array" });
+        var sh = wb.SheetNames[0];
+        var r = sheetToRows(wb, sh);
+        if (ctx.v.hdr === "one" && i > 0 && hdrCount) r = r.slice(1);
+        if (i === 0) hdrCount = 1;
+        r.forEach(function (x) { rows.push(x); });
+      }
+      var out = X.utils.book_new(), ws = X.utils.aoa_to_sheet(rows);
+      X.utils.book_append_sheet(out, ws, "merged");
+      var buf = X.write(out, { bookType: "xlsx", type: "array" });
+      ctx.out(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "merged.xlsx", rows.length + " " + (LANG === "en" ? "rows" : "صف"));
+      return (LANG === "en" ? "Merged " + rows.length + " rows." : "اتدمج " + rows.length + " صف.");
+    } });
+
+  reg({ id: "xlcsv", g: "xl", ico: "🔁",
+    n: { ar: "إكسل ↔ CSV", en: "Excel ↔ CSV" },
+    d: { ar: "حوّل إكسل لـCSV أو العكس، مع اختيار الشيت والترميز.", en: "Convert Excel to CSV or back, with sheet choice and encoding." },
+    fields: [
+      { type: "files", id: "files", accept: ".xlsx,.xls,.csv", label: { ar: "الملف", en: "File" } },
+      { type: "select", id: "dir", label: { ar: "الاتجاه", en: "Direction" }, value: "auto",
+        options: [{ v: "auto", n: { ar: "تلقائي حسب نوع الملف", en: "Auto by file type" } }, { v: "toCsv", n: { ar: "إكسل → CSV", en: "Excel → CSV" } }, { v: "toXlsx", n: { ar: "CSV → إكسل", en: "CSV → Excel" } }] }
+    ],
+    run: async function (ctx) {
+      if (!ctx.files.length) throw new Error(LANG === "en" ? "Pick a file." : "اختار ملف.");
+      var X = await xlsxLib(), f = ctx.files[0], isCsv = extOf(f.name) === "csv";
+      var dir = ctx.v.dir === "auto" ? (isCsv ? "toXlsx" : "toCsv") : ctx.v.dir;
+      if (dir === "toCsv") {
+        var wb = X.read(await readBytes(f), { type: "array" });
+        var csv = X.utils.sheet_to_csv(wb.Sheets[wb.SheetNames[0]]);
+        ctx.out(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }), baseName(f.name) + ".csv", wb.SheetNames[0]);
+        return (LANG === "en" ? "Converted to CSV." : "اتحوّل لـCSV.");
+      }
+      var txt = await readText(f);
+      var wb2 = X.read(txt, { type: "string" });
+      var buf = X.write(wb2, { bookType: "xlsx", type: "array" });
+      ctx.out(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), baseName(f.name) + ".xlsx");
+      return (LANG === "en" ? "Converted to Excel." : "اتحوّل لإكسل.");
+    } });
+
+  reg({ id: "xlclean", g: "xl", ico: "🧹",
+    n: { ar: "تنظيف الأرقام والمسافات", en: "Clean numbers and spaces" },
+    d: { ar: "الأرقام العربية ٠١٢ تتحوّل إنجليزي، والمسافات والفواصل الزايدة تتشال — من ملف أو من نص ملزوق.", en: "Arabic-Indic digits become 0-9, stray spaces and separators are removed — from a file or pasted text." },
+    fields: [
+      { type: "files", id: "files", accept: ".xlsx,.xls,.csv,.txt", label: { ar: "الملف (اختياري)", en: "File (optional)" } },
+      { type: "textarea", id: "text", label: { ar: "أو الصق النص هنا", en: "Or paste text here" }, value: "" },
+      { type: "select", id: "fmt", label: { ar: "الناتج", en: "Output" }, value: "xlsx",
+        options: [{ v: "xlsx", n: { ar: "إكسل", en: "Excel" } }, { v: "csv", n: { ar: "CSV", en: "CSV" } }] }
+    ],
+    run: async function (ctx) {
+      var X = await xlsxLib(), rows = [];
+      if (ctx.files.length) {
+        var f = ctx.files[0];
+        if (extOf(f.name) === "csv" || extOf(f.name) === "txt") {
+          var t0 = await readText(f);
+          rows = t0.split(/\r?\n/).map(function (l) { return l.split(",").map(cleanCell); });
+        } else {
+          var wb = X.read(await readBytes(f), { type: "array" });
+          rows = sheetToRows(wb, wb.SheetNames[0]).map(function (r) { return r.map(cleanCell); });
+        }
+      } else if (ctx.v.text) {
+        rows = ctx.v.text.split(/\r?\n/).map(function (l) { return l.split(/[,\t;]/).map(cleanCell); });
+      }
+      if (!rows.length) throw new Error(LANG === "en" ? "Pick a file or paste text." : "اختار ملف أو الصق نص.");
+      if (ctx.v.fmt === "csv") {
+        var csv = rows.map(function (r) { return r.map(function (c) { return /[",\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c; }).join(","); }).join("\n");
+        ctx.out(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }), "cleaned.csv", rows.length + " " + (LANG === "en" ? "rows" : "صف"));
+      } else {
+        var wb2 = X.utils.book_new(); X.utils.book_append_sheet(wb2, X.utils.aoa_to_sheet(rows), "clean");
+        ctx.out(new Blob([X.write(wb2, { bookType: "xlsx", type: "array" })], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "cleaned.xlsx", rows.length + " " + (LANG === "en" ? "rows" : "صف"));
+      }
+      return (LANG === "en" ? "Cleaned " + rows.length + " rows." : "اتنضّف " + rows.length + " صف.");
+    } });
+
+  function cleanCell(v) {
+    if (v == null) return "";
+    var s = String(v)
+      .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
+      .replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
+      .replace(/[\u06f0-\u06f9]/g, function (d) { return String(d.charCodeAt(0) - 0x06f0); })
+      .replace(/[\u066b]/g, ".").replace(/[\u066c]/g, "")
+      .replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
+    var num = s.replace(/[\s,٬]/g, "");
+    if (/^-?\d+(\.\d+)?%?$/.test(num)) return num;
+    return s;
+  }
+
+  reg({ id: "pdftable", g: "xl", ico: "📋", beta: true,
+    n: { ar: "جدول من PDF لإكسل", en: "Table from PDF to Excel" },
+    d: { ar: "بيستخرج النص من صفحات PDF ويرتّبه صفوف وأعمدة. بيشتغل أحسن مع الجداول اللي ليها حدود واضحة.", en: "Pulls text out of PDF pages and lines it up into rows and columns. Works best on tables with clear columns." },
+    fields: [
+      { type: "files", id: "files", accept: ".pdf,application/pdf", label: { ar: "ملف PDF", en: "PDF file" } },
+      { type: "text", id: "pages", label: { ar: "الصفحات", en: "Pages" }, placeholder: { ar: "فاضي = كل الصفحات", en: "empty = all pages" } }
+    ],
+    run: async function (ctx) {
+      if (!ctx.files.length) throw new Error(LANG === "en" ? "Pick a PDF file." : "اختار ملف PDF.");
+      var pj = await pdfJs(), X = await xlsxLib();
+      var doc = await pj.getDocument({ data: await readBytes(ctx.files[0]) }).promise;
+      var idx = parseRanges(ctx.v.pages, doc.numPages); if (!idx.length) idx = doc.getPageIndices ? doc.getPageIndices() : Array.from({ length: doc.numPages }, function (_, i) { return i; });
+      var rows = [];
+      for (var k = 0; k < idx.length; k++) {
+        ctx.status((LANG === "en" ? "Page " : "صفحة ") + (k + 1) + "/" + idx.length + "…");
+        var page = await doc.getPage(idx[k] + 1);
+        var tc = await page.getTextContent();
+        var items = tc.items.filter(function (it) { return it.str && it.str.trim(); });
+        var lines = {};
+        items.forEach(function (it) {
+          var y = Math.round(it.transform[5] / 3) * 3;
+          (lines[y] = lines[y] || []).push({ x: it.transform[4], s: it.str });
+        });
+        Object.keys(lines).sort(function (a, b) { return b - a; }).forEach(function (y) {
+          var cells = lines[y].sort(function (a, b) { return a.x - b.x; }).map(function (o) { return o.s.trim(); });
+          rows.push(cells);
+        });
+        rows.push([]);
+      }
+      if (!rows.length) throw new Error(LANG === "en" ? "No text found — the PDF may be a scan." : "مفيش نص — يمكن الـPDF صورة ممسوحة.");
+      var wb = X.utils.book_new(); X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(rows), "table");
+      ctx.out(new Blob([X.write(wb, { bookType: "xlsx", type: "array" })], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), baseName(ctx.files[0].name) + "-table.xlsx", rows.length + " " + (LANG === "en" ? "rows" : "صف"));
+      return (LANG === "en" ? "Extracted " + rows.length + " rows. Check the columns — this is a beta tool." : "اتاستخرج " + rows.length + " صف. راجع الأعمدة — الأداة دي تجريبية.");
+    } });
+
+  /* ================= Numbers and dates ================= */
+  reg({ id: "numconv", g: "misc", ico: "🔢",
+    n: { ar: "أرقام وتواريخ", en: "Numbers and dates" },
+    d: { ar: "حوّل الأرقام بين العربي والإنجليزي، والتاريخ بين الميلادي والهجري (أم القرى).", en: "Convert digits between Arabic and Western, and dates between Gregorian and Hijri (Umm al-Qura)." },
+    fields: [
+      { type: "text", id: "num", label: { ar: "رقم أو نص فيه أرقام", en: "A number or text with digits" }, placeholder: { ar: "مثال: ١٢٣٤٥٦٧٨٩٠", en: "e.g. ١٢٣٤٥٦٧٨٩٠" } },
+      { type: "text", id: "date", label: { ar: "تاريخ (ميلادي أو هجري)", en: "Date (Gregorian or Hijri)" }, placeholder: { ar: "2026-12-16 أو 1448-07-07", en: "2026-12-16 or 1448-07-07" } }
+    ],
+    run: async function (ctx) {
+      var out = [], n = ctx.v.num || "";
+      if (n) {
+        var western = cleanCell(n).replace(/[^\d.,%-]/g, "");
+        var arabic = String(n).replace(/\d/g, function (d) { return "٠١٢٣٤٥٦٧٨٩"[+d]; });
+        out.push((LANG === "en" ? "Western digits: " : "أرقام إنجليزي: ") + western);
+        out.push((LANG === "en" ? "Arabic digits: " : "أرقام عربي: ") + arabic);
+      }
+      var d = (ctx.v.date || "").trim();
+      if (d) {
+        var wd = cleanCell(d);
+        var m = wd.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+        if (m) {
+          var dt = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+          var g = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura-nu-latn", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" }).format(dt);
+          out.push((LANG === "en" ? "Hijri (Umm al-Qura): " : "هجري (أم القرى): ") + g.replace(/\//g, "-"));
+          var back = new Intl.DateTimeFormat("ar-u-ca-gregory", { dateStyle: "full", timeZone: "UTC" }).format(dt);
+          out.push((LANG === "en" ? "Gregorian: " : "ميلادي: ") + back);
+        } else out.push(LANG === "en" ? "Date format: use YYYY-MM-DD." : "صيغة التاريخ: استخدم YYYY-MM-DD.");
+      }
+      if (!out.length) throw new Error(LANG === "en" ? "Type a number or a date." : "اكتب رقم أو تاريخ.");
+      var blob = new Blob([out.join("\n")], { type: "text/plain;charset=utf-8" });
+      ctx.out(blob, "converted.txt", "");
+      return out.join(" · ");
+    } });
+
+  /* ================= QR ================= */
+  function qrSvg(text, ecl) {
+    var q = window.qrcode(0, ecl || "M");
+    q.addData(text);
+    q.make();
+    return q.createSvgTag({ cellSize: 8, margin: 4, scalable: true });
+  }
+  function qrPng(text, ecl, size) {
+    var q = window.qrcode(0, ecl || "M");
+    q.addData(text);
+    q.make();
+    var n = q.getModuleCount(), cell = Math.max(2, Math.round((size || 512) / (n + 8)));
+    var cv = document.createElement("canvas");
+    cv.width = cv.height = (n + 8) * cell;
+    var cx = cv.getContext("2d"); cx.fillStyle = "#fff"; cx.fillRect(0, 0, cv.width, cv.height); cx.fillStyle = "#000";
+    for (var r = 0; r < n; r++) for (var c = 0; c < n; c++) if (q.isDark(r, c)) cx.fillRect((c + 4) * cell, (r + 4) * cell, cell, cell);
+    return new Promise(function (res) { cv.toBlob(function (b) { res(b); }, "image/png"); });
+  }
+  function tlv(tag, val) {
+    var v = new TextEncoder().encode(val);
+    var out = [tag, v.length].concat(Array.from(v));
+    return out;
+  }
+
+  reg({ id: "qr", g: "misc", ico: "🔳",
+    n: { ar: "مولّد QR", en: "QR generator" },
+    d: { ar: "واتساب، واي فاي، جهة اتصال، نص، أو فاتورة ضريبية (رمز ZATCA).", en: "WhatsApp, Wi-Fi, contact card, text, or a tax invoice QR (ZATCA)." },
+    fields: [
+      { type: "select", id: "kind", label: { ar: "النوع", en: "Type" }, value: "text",
+        options: [{ v: "text", n: { ar: "نص أو رابط", en: "Text or link" } }, { v: "wa", n: { ar: "واتساب", en: "WhatsApp" } },
+                  { v: "wifi", n: { ar: "واي فاي", en: "Wi-Fi" } }, { v: "vcard", n: { ar: "جهة اتصال", en: "Contact card" } },
+                  { v: "inv", n: { ar: "فاتورة ضريبية (ZATCA)", en: "Tax invoice (ZATCA)" } }] },
+      { type: "textarea", id: "text", label: { ar: "النص / الرابط / رقم الواتساب / بيانات الفاتورة", en: "Text / link / WhatsApp number / invoice fields" }, value: "" },
+      { type: "text", id: "ssid", label: { ar: "اسم شبكة الواي فاي", en: "Wi-Fi name" }, value: "" },
+      { type: "password", id: "wpass", label: { ar: "باسورد الواي فاي", en: "Wi-Fi password" }, value: "" },
+      { type: "text", id: "vname", label: { ar: "اسم جهة الاتصال", en: "Contact name" }, value: "" },
+      { type: "text", id: "vphone", label: { ar: "تليفون جهة الاتصال", en: "Contact phone" }, value: "" },
+      { type: "text", id: "seller", label: { ar: "اسم المنشأة (للفاتورة)", en: "Seller name (invoice)" }, value: "" },
+      { type: "text", id: "vatno", label: { ar: "الرقم الضريبي (للفاتورة)", en: "VAT number (invoice)" }, value: "" },
+      { type: "text", id: "total", label: { ar: "الإجمالي شامل الضريبة (للفاتورة)", en: "Total with VAT (invoice)" }, value: "" },
+      { type: "text", id: "vatamt", label: { ar: "قيمة الضريبة (للفاتورة)", en: "VAT amount (invoice)" }, value: "" }
+    ],
+    run: async function (ctx) {
+      await loadScript("../vendor/qrcode.min.js");
+      var payload = "", kind = ctx.v.kind;
+      if (kind === "text") { if (!ctx.v.text) throw new Error(LANG === "en" ? "Type the text." : "اكتب النص."); payload = ctx.v.text; }
+      else if (kind === "wa") {
+        var ph = String(ctx.v.text || "").replace(/[^\d+]/g, "").replace(/^\+/, "");
+        if (!ph) throw new Error(LANG === "en" ? "Type the number with country code." : "اكتب الرقم بكود الدولة.");
+        payload = "https://wa.me/" + ph;
+      } else if (kind === "wifi") {
+        if (!ctx.v.ssid) throw new Error(LANG === "en" ? "Type the Wi-Fi name." : "اكتب اسم الشبكة.");
+        payload = "WIFI:T:" + (ctx.v.wpass ? "WPA" : "nopass") + ";S:" + ctx.v.ssid + ";" + (ctx.v.wpass ? "P:" + ctx.v.wpass + ";" : "") + ";";
+      } else if (kind === "vcard") {
+        if (!ctx.v.vname) throw new Error(LANG === "en" ? "Type the contact name." : "اكتب اسم جهة الاتصال.");
+        payload = "BEGIN:VCARD\nVERSION:3.0\nFN:" + ctx.v.vname + "\n" + (ctx.v.vphone ? "TEL;TYPE=CELL:" + ctx.v.vphone + "\n" : "") + "END:VCARD";
+      } else {
+        if (!ctx.v.seller || !ctx.v.vatno || !ctx.v.total || !ctx.v.vatamt) throw new Error(LANG === "en" ? "Fill seller, VAT number, total and VAT amount." : "املأ اسم المنشأة والرقم الضريبي والإجمالي وقيمة الضريبة.");
+        var bytes = [];
+        bytes = bytes.concat(tlv(1, ctx.v.seller));
+        bytes = bytes.concat(tlv(2, ctx.v.vatno));
+        bytes = bytes.concat(tlv(3, new Date().toISOString()));
+        bytes = bytes.concat(tlv(4, String(ctx.v.total)));
+        bytes = bytes.concat(tlv(5, String(ctx.v.vatamt)));
+        payload = btoa(String.fromCharCode.apply(null, bytes));
+      }
+      var png = await qrPng(payload, "M", 640);
+      ctx.out(png, "qr.png", payload.length + " chars");
+      var svg = qrSvg(payload, "M");
+      ctx.out(new Blob([svg], { type: "image/svg+xml" }), "qr.svg", "vector");
+      var box = document.getElementById("qrPreview");
+      if (box) { box.innerHTML = svg; box.querySelector("svg").style.maxWidth = "260px"; }
+      return LANG === "en" ? "QR ready." : "الـQR جاهز.";
+    },
+    mount: function (fx) {
+      var d = el("div", "preview"); d.id = "qrPreview"; d.style.textAlign = "center"; fx.appendChild(d);
+    } });
+
+  /* ================= Archive ================= */
+  reg({ id: "archive", g: "misc", ico: "🗄️",
+    n: { ar: "أرشيفي", en: "My archive" },
+    d: { ar: "آخر الملفات اللي طلعت من الأدوات، محفوظة على جهازك بس — تنزّلها تاني أو تمسحها.", en: "Recent output files, stored on your device only — download again or delete." },
+    fields: [],
+    run: async function () { return false; },
+    mount: function (fx) {
+      var box = el("div", "preview"); fx.appendChild(box);
+      function paint() {
+        box.innerHTML = "";
+        archiveList().then(function (list) {
+          if (!list.length) { box.innerHTML = '<p class="hint" style="text-align:center;margin:14px 0">' + (LANG === "en" ? "Nothing yet." : "لسه مفيش حاجة.") + "</p>"; return; }
+          var tb = el("table", "mini");
+          tb.innerHTML = "<tr><th>" + (LANG === "en" ? "File" : "الملف") + "</th><th>" + (LANG === "en" ? "Size" : "الحجم") + "</th><th>" + (LANG === "en" ? "When" : "الوقت") + "</th><th></th></tr>";
+          list.slice(0, 60).forEach(function (r) {
+            var tr = el("tr");
+            tr.innerHTML = "<td>" + esc(r.name) + "</td><td>" + fmtSize(r.size) + "</td><td>" + new Date(r.ts).toLocaleString(LANG === "en" ? "en-GB" : "ar-EG") + "</td>";
+            var td = el("td");
+            var a = el("a", "back"); a.href = URL.createObjectURL(r.blob); a.download = r.name; a.textContent = t("dl");
+            var del = el("button", "back"); del.type = "button"; del.textContent = "🗑";
+            del.addEventListener("click", function () { archiveDelete(r.id).then(paint); });
+            td.appendChild(a); td.appendChild(del); tr.appendChild(td); tb.appendChild(tr);
+          });
+          box.appendChild(tb);
+        });
+      }
+      paint();
+    } });
+
+/* ---------- boot ---------- */
   function boot() {
     document.documentElement.lang = LANG;
     document.documentElement.dir = LANG === "en" ? "ltr" : "rtl";
@@ -642,4 +998,5 @@
     renderGrid();
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
+
 })();
