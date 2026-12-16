@@ -101,3 +101,13 @@ table.mini th { color: var(--muted); font-weight: 600; }
   .out { flex-wrap: wrap; }
 }
 @media (max-width: 420px) { .grid { grid-template-columns: 1fr; } }
+
+/* ---- favourites ---- */
+.tool-wrap { position: relative; display: flex; }
+.tool-wrap .tool-card { flex: 1; }
+.fav-star {
+  position: absolute; top: 4px; inset-inline-start: 4px; background: transparent; border: 0;
+  color: var(--warn); font-size: 19px; line-height: 1; cursor: pointer; padding: 6px;
+  min-height: 38px; min-width: 38px; border-radius: 10px;
+}
+.fav-star:hover { background: rgba(240,180,41,.12); }

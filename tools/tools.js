@@ -118,21 +118,44 @@
   var current = null;
   var state = { files: [], filesBy: {}, primary: "files", v: {} };
 
+  function favList() { try { return window.AdawatAuth ? window.AdawatAuth.favs() : JSON.parse(localStorage.getItem("adawat.favs.v1") || "[]"); } catch (e) { return []; } }
+  function cardFor(tl) {
+    var wrap = el("div", "tool-wrap");
+    var b = el("button", "tool-card");
+    b.type = "button";
+    b.innerHTML = '<span class="t-ico">' + (tl.ico || "•") + '</span><span class="t-name">' + esc(L(tl.n)) + "</span>" +
+      '<span class="t-desc">' + esc(L(tl.d)) + "</span>" + (tl.beta ? '<span class="t-badge">' + (LANG === "en" ? "beta" : "تجريبي") + "</span>" : "");
+    b.addEventListener("click", function () { openTool(tl); });
+    var star = el("button", "fav-star");
+    star.type = "button";
+    star.setAttribute("aria-label", "favourite");
+    star.textContent = favList().indexOf(tl.id) >= 0 ? "★" : "☆";
+    star.addEventListener("click", function (e) {
+      e.stopPropagation();
+      if (window.AdawatAuth) window.AdawatAuth.toggleFav(tl.id);
+      else { var f = favList(), i = f.indexOf(tl.id); if (i >= 0) f.splice(i, 1); else f.push(tl.id); try { localStorage.setItem("adawat.favs.v1", JSON.stringify(f)); } catch (er) {} }
+      renderGrid();
+    });
+    wrap.appendChild(b); wrap.appendChild(star);
+    return wrap;
+  }
+
   function renderGrid() {
     var g = $("#grid"); g.innerHTML = "";
+    var favs = favList(), favTools = TOOLS.filter(function (x) { return favs.indexOf(x.id) >= 0; });
+    if (favTools.length) {
+      var fh = el("h2", "group-h"); fh.innerHTML = '<span class="ico">⭐</span>' + (LANG === "en" ? "Favourites" : "المفضلة");
+      g.appendChild(fh);
+      var fg = el("div", "grid");
+      favTools.forEach(function (tl) { fg.appendChild(cardFor(tl)); });
+      g.appendChild(fg);
+    }
     GROUPS.forEach(function (grp) {
       var tools = TOOLS.filter(function (x) { return x.g === grp.id; });
       if (!tools.length) return;
       var h = el("h2", "group-h"); h.innerHTML = '<span class="ico">' + grp.ico + "</span>" + esc(L(grp.n)); g.appendChild(h);
       var grid = el("div", "grid");
-      tools.forEach(function (tl) {
-        var b = el("button", "tool-card");
-        b.type = "button";
-        b.innerHTML = '<span class="t-ico">' + (tl.ico || "•") + '</span><span class="t-name">' + esc(L(tl.n)) + "</span>" +
-          '<span class="t-desc">' + esc(L(tl.d)) + "</span>" + (tl.beta ? '<span class="t-badge">' + (LANG === "en" ? "beta" : "تجريبي") + "</span>" : "");
-        b.addEventListener("click", function () { openTool(tl); });
-        grid.appendChild(b);
-      });
+      tools.forEach(function (tl) { grid.appendChild(cardFor(tl)); });
       g.appendChild(grid);
     });
   }
@@ -217,7 +240,13 @@
     row.innerHTML = '<div class="oi"><span class="on">' + esc(name) + '</span><span class="os">' + esc(fmtSize(blob.size) + (note ? " · " + note : "")) + '</span></div>';
     var a = el("a", "dl"); a.textContent = t("dl"); a.href = URL.createObjectURL(blob); a.download = name; a.id = id;
     row.appendChild(a); box.appendChild(row);
-    archivePut({ id: id + "_" + Date.now(), name: name, size: blob.size, type: blob.type, blob: blob, ts: Date.now(), tool: current ? L(current.n) : "" });
+    var _tool = current ? L(current.n) : "";
+    archivePut({ id: id + "_" + Date.now(), name: name, size: blob.size, type: blob.type, blob: blob, ts: Date.now(), tool: _tool });
+    try {
+      if (window.AdawatAuth && window.AdawatAuth.isSignedIn()) {
+        window.AdawatAuth.pushHistory({ n: name, t: _tool, s: blob.size, ts: Date.now() });
+      }
+    } catch (e) {}
     return a;
   }
 
@@ -1186,6 +1215,14 @@
     $("#runBtn").addEventListener("click", runTool);
     $("#resetBtn").addEventListener("click", function () { if (current) openTool(current); });
     renderGrid();
+    try {
+      if (window.AdawatAuth) {
+        window.AdawatAuth.onChange(function (u) {
+          if (u) window.AdawatAuth.pullFavsFromCloud().then(renderGrid).catch(function () {});
+          else renderGrid();
+        });
+      }
+    } catch (e) {}
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
 

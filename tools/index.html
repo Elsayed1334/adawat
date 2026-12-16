@@ -24,7 +24,10 @@
 
 <div class="wrap toolbar">
   <a class="back" href="../">← الرئيسية</a>
-  <button class="lang-btn" id="langBtn" type="button" aria-label="English">English</button>
+  <div style="display:flex;gap:8px;align-items:center">
+    <div id="authSlot"></div>
+    <button class="lang-btn" id="langBtn" type="button" aria-label="English">English</button>
+  </div>
 </div>
 
 <main class="wrap" id="main">
@@ -51,6 +54,8 @@
   <p id="footNote">أدواتي — كل أداة بتشتغل جوه المتصفح. مكتبات مفتوحة المصدر بس.</p>
 </footer>
 
-<script src="tools.js?v=6"></script>
+<script src="../auth.js"></script>
+<script src="../auth-ui.js"></script>
+<script src="tools.js?v=7"></script>
 </body>
 </html>

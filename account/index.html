@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>حسابي — أدواتي</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0B1F1D">
+<link rel="icon" href="../icon-192.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="../tools/tools.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-inner">
+    <a class="brand" href="../"><img class="logo-img" src="../logo.png" alt="أدواتي" width="160" height="64"></a>
+    <p class="privacy">🔒 بياناتك في حسابك بس — مفيش حد تاني بيشوفها.</p>
+  </div>
+</header>
+<div class="wrap toolbar">
+  <a class="back" href="../tools/">← الأدوات</a>
+  <div id="authSlot"></div>
+</div>
+<main class="wrap" id="main">
+  <div id="guest" class="hidden">
+    <h2>لسه بتستخدم كضيف</h2>
+    <p class="panel-desc">كل الأدوات شغالة من غير حساب. لو عايز سجل الأدوات والمفضلة يفضلوا معاك على أي جهاز، اعمل حساب.</p>
+    <div class="actions"><button class="btn primary" id="goSignin" type="button">سجّل دخول أو اعمل حساب</button></div>
+  </div>
+  <div id="signed" class="hidden">
+    <h2>حسابي</h2>
+    <div class="fields">
+      <div class="field">
+        <label for="acName">الاسم</label>
+        <input type="text" id="acName" placeholder="اسمك">
+        <span class="hint" id="acEmail"></span>
+      </div>
+      <div class="actions"><button class="btn primary" id="acSave" type="button">حفظ الاسم</button>
+        <button class="btn" id="acOut" type="button">تسجيل الخروج</button></div>
+      <div id="acMsg" class="status hidden"></div>
+    </div>
+    <h3 class="group-h">📋 آخر الملفات على حسابك</h3>
+    <div id="acHist" class="preview"></div>
+    <div class="actions">
+      <button class="btn" id="acClear" type="button">مسح السجل</button>
+      <button class="btn" id="acDelete" type="button" style="border-color:#a33;color:#ffd9d5">حذف الحساب</button>
+    </div>
+  </div>
+</main>
+<footer class="wrap foot"><p>أدواتي — كل أداة بتشتغل جوه المتصفح. مكتبات مفتوحة المصدر بس.</p></footer>
+<script src="../auth.js"></script>
+<script src="../auth-ui.js"></script>
+<script src="account.js"></script>
+</body>
+</html>
