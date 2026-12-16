@@ -29,7 +29,8 @@
 }
 .lang-btn:hover { border-color: var(--brand); }
 
-.panel { padding: 6px 0 50px; }
+.panel { display: block; padding: 6px 0 50px; }
+.panel.hidden { display: none !important; }
 .panel-head h2 { font-size: 22px; margin: 6px 0 4px; }
 .panel-desc { color: var(--muted); font-size: 14.5px; margin: 0 0 18px; }
 .fields { display: grid; gap: 14px; }
