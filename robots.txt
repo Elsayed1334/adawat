@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://elsayed1334.github.io/adawat/sitemap.xml
+Sitemap: https://adawat.itqan-ifrs.com/sitemap.xml
